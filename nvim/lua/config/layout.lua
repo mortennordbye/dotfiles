@@ -301,8 +301,14 @@ local function hide_code()
     return
   end
   keep_others(claude, function()
-    for _, w in ipairs(editors()) do
-      pcall(vim.api.nvim_win_close, w, false)
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      -- the start screen too: `nvim .` shows it where the code would be
+      if
+        is_editor(w)
+        or (not is_float(w) and vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "snacks_dashboard")
+      then
+        pcall(vim.api.nvim_win_close, w, false)
+      end
     end
   end)
 end
