@@ -40,11 +40,30 @@ return {
         )
         return dofile(path)
       end
-      return assert(loadstring(patched, "@" .. path))()
+      local diff = assert(loadstring(patched, "@" .. path))()
+      -- Claude Focus hides the code window; give a diff one to open in
+      -- (lua/config/layout.lua). Wrapped here because the plugin's own
+      -- ClaudeCodeDiffOpened event fires only after the diff has opened.
+      local setup = diff._setup_blocking_diff
+      diff._setup_blocking_diff = function(...)
+        require("config.layout").before_diff()
+        return setup(...)
+      end
+      return diff
     end
+    vim.api.nvim_create_autocmd("User", {
+      group = vim.api.nvim_create_augroup("claudecode_focus_diff", { clear = true }),
+      pattern = "ClaudeCodeDiffClosed",
+      callback = function()
+        vim.schedule(function()
+          require("config.layout").after_diff()
+        end)
+      end,
+    })
 
     -- `nvim .` (or any single folder argument) is "start working in this
-    -- project", so open the Claude panel alongside the explorer straight away.
+    -- project", so open the Claude panel alongside the explorer straight away,
+    -- in Claude Focus.
     -- A file argument or a bare `nvim` (start screen) is left alone.
     vim.api.nvim_create_autocmd("VimEnter", {
       group = vim.api.nvim_create_augroup("claudecode_on_dir", { clear = true }),
@@ -58,6 +77,8 @@ return {
           -- the extra lazy-loads on its keys, so the command isn't defined yet
           require("lazy").load({ plugins = { "claudecode.nvim" } })
           vim.cmd("ClaudeCode")
+          -- start in Claude Focus: tree and Claude, no code window
+          require("config.layout").set_focus(true)
         end)
       end,
     })
@@ -66,15 +87,15 @@ return {
     terminal = {
       split_side = "right",
 
-      -- 0.30 is the plugin default. Claude's prose and code blocks wrap hard at
-      -- that width on a wide display; the extra few percent removes most of the
-      -- reflow without meaningfully squeezing the editor.
-      split_width_percentage = 0.38,
+      -- 0.30 is the plugin default. Most of the work is reading Claude, not
+      -- the code, so Claude gets the larger share when the code shows. In
+      -- Claude Focus (lua/config/layout.lua) it takes all the width; keep this
+      -- the same as CLAUDE_SHARE there.
+      split_width_percentage = 0.6,
 
-      -- While a diff is open the diff needs the room more than the transcript
-      -- does, so give the terminal less and hand the difference to the diff.
-      -- Restored automatically when the diff closes.
-      diff_split_width_percentage = 0.28,
+      -- While a diff is open its two panes need the room, so give the
+      -- terminal less. Restored automatically when the diff closes.
+      diff_split_width_percentage = 0.4,
 
       snacks_win_opts = {
         wo = {

@@ -233,6 +233,18 @@ M.items = {
     end,
   },
   {
+    icon = "\u{eb4c}", -- codicon screen-full
+    name = "Claude Focus",
+    -- lit while the code is hidden and Claude has the room; lua/config/layout.lua
+    active = function()
+      return require("config.layout").focus
+    end,
+    run = function()
+      leave_bar()
+      require("config.layout").toggle_focus()
+    end,
+  },
+  {
     icon = "\u{f028c}", -- nf-md-forum
     name = "Claude Hub",
     -- lua/config/claude_hub.lua: every Claude session from every nvim; the

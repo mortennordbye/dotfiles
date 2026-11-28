@@ -220,14 +220,179 @@ local function dedupe()
   end
 end
 
-function M.set(locked)
-  M.locked = locked
-  pcall(vim.fn.writefile, { vim.json.encode({ locked = locked }) }, state_file)
-  pin_all()
+-- Claude Focus: the Claude panel gets all the width right of the explorer and
+-- the code window is hidden, because most of the work is reading Claude, not
+-- the code. `nvim .` starts in it (lua/plugins/claudecode.lua).
+--
+--   * <leader>az or the activity bar icon turns it on and off;
+--   * opening a file (explorer, a picker) turns it off: the file needs a window;
+--   * a Claude diff shows the code while it is open, and hides it again after.
+--
+-- While it is on, closing the code window does not put a new one back (see
+-- the WinClosed autocmd). When Claude itself closes, a code window comes back
+-- so the screen is not left empty.
+
+M.focus = false
+
+-- Claude's share of the width while the code shows; the same as
+-- split_width_percentage in lua/plugins/claudecode.lua.
+local CLAUDE_SHARE = 0.6
+
+---@param w integer
+local function is_claude(w)
+  if not is_term_panel(w) then
+    return false
+  end
+  local t = vim.b[vim.api.nvim_win_get_buf(w)].snacks_terminal
+  local cmd = t and (type(t.cmd) == "table" and table.concat(t.cmd, " ") or t.cmd)
+  return cmd ~= nil and cmd:find("claude") ~= nil
+end
+
+local function claude_win()
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if is_claude(w) then
+      return w
+    end
+  end
+end
+
+local function editors()
+  return vim.tbl_filter(is_editor, vim.api.nvim_tabpage_list_wins(0))
+end
+
+local function refresh_bar()
   local bar = package.loaded["config.activitybar"]
   if bar and bar.refresh then
     bar.refresh()
   end
+end
+
+-- Run fn with the other splits' widths kept, so only Claude takes or gives
+-- the room.
+---@param claude integer
+---@param fn fun()
+local function keep_others(claude, fn)
+  local sizes = {}
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if w ~= claude and not is_float(w) and not is_editor(w) then
+      sizes[w] = vim.api.nvim_win_get_width(w)
+    end
+  end
+  local ea = vim.o.equalalways
+  vim.o.equalalways = false
+  vim.wo[claude].winfixwidth = false
+  fn()
+  for w, width in pairs(sizes) do
+    if vim.api.nvim_win_is_valid(w) then
+      pcall(vim.api.nvim_win_set_width, w, width)
+    end
+  end
+  -- pin first: switching 'equalalways' back on evens out every split that
+  -- has no fixed width, and Claude would lose its share
+  if vim.api.nvim_win_is_valid(claude) then
+    pin(claude)
+  end
+  vim.o.equalalways = ea
+end
+
+local function hide_code()
+  local claude = claude_win()
+  if not claude then
+    return
+  end
+  keep_others(claude, function()
+    for _, w in ipairs(editors()) do
+      pcall(vim.api.nvim_win_close, w, false)
+    end
+  end)
+end
+
+-- Put a code window back left of Claude; returns it.
+---@return integer?
+local function show_code()
+  local existing = editors()[1]
+  if existing then
+    return existing
+  end
+  local claude = claude_win()
+  if not claude then
+    return
+  end
+  local win
+  keep_others(claude, function()
+    win = vim.api.nvim_open_win(pick_buf(-1), false, { split = "left", win = claude })
+    pcall(vim.api.nvim_win_set_width, claude, math.floor(vim.o.columns * CLAUDE_SHARE))
+  end)
+  return win
+end
+
+---@param on boolean
+function M.set_focus(on)
+  M.focus = on
+  if on then
+    if not claude_win() then
+      require("lazy").load({ plugins = { "claudecode.nvim" } })
+      vim.cmd("ClaudeCode")
+    end
+    hide_code()
+    local claude = claude_win()
+    if claude then
+      vim.api.nvim_set_current_win(claude)
+      vim.cmd("startinsert")
+    end
+  else
+    local win = show_code()
+    if win then
+      vim.api.nvim_set_current_win(win)
+    end
+  end
+  refresh_bar()
+end
+
+function M.toggle_focus()
+  M.set_focus(not M.focus)
+end
+
+-- A file is about to open from a picker: leave focus mode and point the
+-- picker at the new code window, not at Claude (lua/plugins/explorer.lua).
+---@param picker snacks.Picker
+function M.before_jump(picker)
+  if not M.focus then
+    return
+  end
+  M.focus = false
+  local win = show_code()
+  if win then
+    picker.main = win
+  end
+  refresh_bar()
+end
+
+-- A Claude diff is about to open: give it a code window to open in
+-- (lua/plugins/claudecode.lua). The mode stays on.
+function M.before_diff()
+  if M.focus then
+    show_code()
+  end
+end
+
+-- A Claude diff closed: hide the code again once no diff is left.
+function M.after_diff()
+  if not M.focus then
+    return
+  end
+  local ok, diff = pcall(require, "claudecode.diff")
+  if ok and next(diff._get_active_diffs() or {}) ~= nil then
+    return
+  end
+  hide_code()
+end
+
+function M.set(locked)
+  M.locked = locked
+  pcall(vim.fn.writefile, { vim.json.encode({ locked = locked }) }, state_file)
+  pin_all()
+  refresh_bar()
 end
 
 function M.toggle()
@@ -256,7 +421,45 @@ function M.setup()
     group = group,
     callback = function(ev)
       local closing = tonumber(ev.match)
-      if not (M.locked and closing and is_editor(closing)) then
+      -- Claude closes in focus mode: bring code back, not an empty screen
+      if M.focus and closing and is_claude(closing) then
+        M.focus = false
+        local tab = vim.api.nvim_win_get_tabpage(closing)
+        local sizes = {}
+        for _, w in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+          if w ~= closing and not is_float(w) then
+            sizes[w] = { width = vim.api.nvim_win_get_width(w), fixed = vim.wo[w].winfixwidth }
+          end
+        end
+        vim.schedule(function()
+          if vim.v.exiting == vim.NIL and vim.api.nvim_tabpage_is_valid(tab) then
+            if #vim.tbl_filter(is_editor, vim.api.nvim_tabpage_list_wins(tab)) == 0 then
+              local ea = vim.o.equalalways
+              vim.o.equalalways = false
+              local ok, win = pcall(vim.api.nvim_open_win, pick_buf(-1), true, { split = "right", win = -1 })
+              -- the tree and the bar keep their width; the code gets the rest
+              for w, size in pairs(sizes) do
+                if vim.api.nvim_win_is_valid(w) then
+                  pcall(vim.api.nvim_win_set_width, w, size.width)
+                  vim.wo[w].winfixwidth = true
+                end
+              end
+              vim.o.equalalways = ea
+              for w, size in pairs(sizes) do
+                if vim.api.nvim_win_is_valid(w) then
+                  vim.wo[w].winfixwidth = size.fixed
+                end
+              end
+              if ok then
+                vim.cmd("stopinsert")
+              end
+            end
+          end
+          refresh_bar()
+        end)
+        return
+      end
+      if M.focus or not (M.locked and closing and is_editor(closing)) then
         return
       end
       local tab = vim.api.nvim_win_get_tabpage(closing)
