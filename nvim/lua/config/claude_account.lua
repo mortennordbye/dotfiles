@@ -182,6 +182,11 @@ local function restart()
   local focus = layout and layout.focus
   local buf = require("claudecode.terminal").get_active_terminal_bufnr()
   local id = buf and session_of(buf) -- read before the stop removes the file
+  if focus then
+    -- Claude Focus puts a code window back when Claude closes; the panel
+    -- comes straight back here, so it should not
+    layout.focus = false
+  end
   if buf then
     -- the plugin reports a non-zero exit as an error; this stop is on purpose.
     -- Its handler is in a snacks augroup, which nvim_clear_autocmds without a
