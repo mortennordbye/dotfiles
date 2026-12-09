@@ -123,7 +123,6 @@ end
 ---@field badge? fun(): integer? count drawn at the icon's lower right, like VSCode
 ---@field bottom? boolean
 ---@field optional? "on"|"off" can be hidden with Space u X (or the gear menu); the value is the default
----@field available? fun(): boolean false hides the icon, e.g. when a tool it needs is missing
 
 ---@type activitybar.Item[]
 M.items = {
@@ -250,19 +249,6 @@ M.items = {
     end,
   },
   {
-    icon = "\u{eb99}", -- codicon account
-    name = "Claude Account",
-    -- lua/config/claude_account.lua: restart Claude as another cswap account,
-    -- same chat; only there when cswap and claude-mapped are installed
-    available = function()
-      return require("config.claude_account").available()
-    end,
-    run = function()
-      leave_bar(true)
-      require("config.claude_account").pick()
-    end,
-  },
-  {
     icon = "",
     name = "Copilot CLI",
     active = function()
@@ -362,9 +348,6 @@ local shown ---@type table<string, boolean>
 ---@param item activitybar.Item
 ---@return boolean
 function M.visible(item)
-  if item.available and not item.available() then
-    return false
-  end
   if not item.optional then
     return true
   end

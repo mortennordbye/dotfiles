@@ -87,8 +87,9 @@ return {
         wo = {
           -- Name the pane. Without this it is an unlabelled terminal sitting
           -- next to the editor, which is ambiguous once there is more than one
-          -- split open.
-          winbar = " Claude Code ",
+          -- split open. With cswap, the right end shows the account and a
+          -- click on it switches account (lua/config/claude_account.lua).
+          winbar = "%!v:lua.require'config.claude_account'.winbar()",
           number = false,
           relativenumber = false,
           signcolumn = "no",
