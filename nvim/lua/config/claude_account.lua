@@ -189,7 +189,15 @@ local function restart()
     for _, ac in ipairs(vim.api.nvim_get_autocmds({ event = "TermClose", buffer = buf })) do
       vim.api.nvim_del_autocmd(ac.id)
     end
-    vim.api.nvim_buf_delete(buf, { force = true })
+    -- Close the panel's window before the buffer goes. Deleting the buffer of
+    -- the current window (a click on the winbar makes it current) loads
+    -- another buffer into it; snacks then swaps the terminal back, which
+    -- Lock Layout's 'winfixbuf' refuses (E1513). The snacks close also
+    -- handles the last-window case and removes those autocmds.
+    require("claudecode.terminal").close()
+    if vim.api.nvim_buf_is_valid(buf) then
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
   end
   vim.cmd("ClaudeCode" .. (id and " --resume " .. id or ""))
   -- closing the panel ends Claude Focus (lua/config/layout.lua); put it back
