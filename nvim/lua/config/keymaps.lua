@@ -93,6 +93,15 @@ map("n", "<leader>ah", function()
   require("config.claude_hub").toggle()
 end, { desc = "Claude hub (all sessions)" })
 
+-- Claude account switch (lua/config/claude_account.lua): start the Claude
+-- panel again as another cswap account and keep the chat. Only with cswap and
+-- the claude-mapped launcher on PATH.
+if require("config.claude_account").available() then
+  map("n", "<leader>aw", function()
+    require("config.claude_account").pick()
+  end, { desc = "Claude account (switch, keep chat)" })
+end
+
 -- Keybinding cheatsheet (lua/config/cheatsheet.lua; content in cheatsheet_data.lua).
 map("n", "<leader>h", function()
   require("config.cheatsheet").open()
