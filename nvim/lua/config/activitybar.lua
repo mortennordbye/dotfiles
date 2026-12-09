@@ -607,9 +607,11 @@ function M.render()
   end
   for _, item in ipairs(top) do
     add(item)
-    if item.badge then
-      -- its own row under the icon, plus the usual gap before the next one,
-      -- so the count can't be read as belonging to the icon below
+    -- a count gets its own row under the icon, plus the usual gap before the
+    -- next one, so it can't be read as belonging to the icon below. With no
+    -- count there is no row, or an empty gap shows under the icon.
+    local ok, n = pcall(item.badge or function() end)
+    if ok and type(n) == "number" and n > 0 then
       text[#text + 1] = ""
       badge(item, #text)
     end
