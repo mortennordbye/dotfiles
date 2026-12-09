@@ -63,6 +63,13 @@ return {
     })
   end,
   opts = {
+    -- The plugin starts the `claude` binary directly, so shell functions and
+    -- aliases around it do not run. When a `claude-mapped` launcher is on PATH
+    -- (an optional local wrapper, for example one that picks the account for
+    -- the current folder), start Claude through it instead. It must accept
+    -- the same arguments as `claude`.
+    terminal_cmd = vim.fn.executable("claude-mapped") == 1 and "claude-mapped" or nil,
+
     terminal = {
       split_side = "right",
 
