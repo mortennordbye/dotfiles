@@ -6,8 +6,11 @@
 -- The panel starts Claude through the `claude-mapped` launcher (see
 -- lua/plugins/claudecode.lua). The launcher reads CLAUDE_MAPPED_ACCOUNT and
 -- runs `cswap run <account> --share-history`; without it, the folder's
--- `cswap map` entry applies. Because the history is shared, `--continue` as
--- the new account opens the same chat.
+-- `cswap map` entry applies. Because the history is shared, the new account
+-- resumes the panel's own chat (`--resume <id>`). The id comes from the
+-- sessions/<pid>.json file Claude Code keeps for each running process; not
+-- `--continue`, which takes the newest chat in the folder, and that can be a
+-- Claude in another window.
 --
 -- The choice holds for this nvim only. The default login, `cswap map` and
 -- other terminals do not change. Both tools are optional: without them the
@@ -126,12 +129,59 @@ local function apply()
   require("claudecode.terminal").setup(vim.deepcopy(opts.terminal or {}), opts.terminal_cmd, env)
 end
 
--- Stop the running Claude, if there is one, and open the panel again. A
--- stopped Claude continues its chat; with no Claude running, a new one starts.
+-- The pid and all the processes under it. The terminal job is the launcher;
+-- with cswap, Claude runs as a child of `cswap run`.
+---@param pid integer
+---@return integer[]
+local function descendants(pid)
+  local out, queue = {}, { pid }
+  while #queue > 0 do
+    local p = table.remove(queue, 1)
+    out[#out + 1] = p
+    local res = vim.system({ "pgrep", "-P", tostring(p) }, { text = true }):wait()
+    for child in (res.stdout or ""):gmatch("%d+") do
+      queue[#queue + 1] = tonumber(child)
+    end
+  end
+  return out
+end
+
+-- The chat the Claude in this terminal runs, or nil when it has none to
+-- resume. Claude Code keeps <config>/sessions/<pid>.json for each running
+-- process; with cswap the config folder is the account's profile.
+---@param buf integer
+---@return string?
+local function session_of(buf)
+  local ok, pid = pcall(vim.fn.jobpid, vim.b[buf].terminal_job_id)
+  if not ok then
+    return
+  end
+  local config = vim.env.CLAUDE_CONFIG_DIR or vim.fn.expand("~/.claude")
+  local dirs = { config .. "/sessions" }
+  vim.list_extend(dirs, vim.fn.glob(vim.fn.expand("~") .. "/.claude-swap-backup/sessions/*/sessions", false, true))
+  for _, p in ipairs(descendants(pid)) do
+    for _, dir in ipairs(dirs) do
+      local file = dir .. "/" .. p .. ".json"
+      if vim.uv.fs_stat(file) then
+        local read, data = pcall(vim.json.decode, table.concat(vim.fn.readfile(file), "\n"))
+        local id = read and type(data) == "table" and data.sessionId
+        -- a chat with no messages yet has no transcript and can't be resumed
+        if type(id) == "string" and #vim.fn.glob(config .. "/projects/*/" .. id .. ".jsonl", false, true) > 0 then
+          return id
+        end
+        return
+      end
+    end
+  end
+end
+
+-- Stop the running Claude, if there is one, and open the panel again. The new
+-- Claude resumes the old one's chat; with no chat to resume, a new one starts.
 local function restart()
   local layout = package.loaded["config.layout"]
   local focus = layout and layout.focus
   local buf = require("claudecode.terminal").get_active_terminal_bufnr()
+  local id = buf and session_of(buf) -- read before the stop removes the file
   if buf then
     -- the plugin reports a non-zero exit as an error; this stop is on purpose.
     -- Its handler is in a snacks augroup, which nvim_clear_autocmds without a
@@ -140,10 +190,8 @@ local function restart()
       vim.api.nvim_del_autocmd(ac.id)
     end
     vim.api.nvim_buf_delete(buf, { force = true })
-    vim.cmd("ClaudeCode --continue")
-  else
-    vim.cmd("ClaudeCode")
   end
+  vim.cmd("ClaudeCode" .. (id and " --resume " .. id or ""))
   -- closing the panel ends Claude Focus (lua/config/layout.lua); put it back
   if focus and layout.set_focus then
     layout.set_focus(true)
