@@ -14,10 +14,10 @@
 --                                      "input <msg>" while Claude is blocked on
 --                                      you, "done" when its turn has ended.
 --
--- Talking to a session in another nvim: claudecode starts `claude` as a direct
--- child of nvim, so the session pid's parent is the owning nvim, and that nvim
--- listens on <stdpath("run") parent>/*/nvim.<ppid>.0. The hub connects over
--- RPC and has it write into the terminal whose job pid is the session.
+-- Talking to a session in another nvim: claude runs below the nvim that started
+-- it, sometimes with a launcher in between, so one of its parents is the owning
+-- nvim, and that nvim listens on <stdpath("run") parent>/*/nvim.<pid>.0. The hub
+-- connects over RPC and has it write into the terminal the session runs in.
 --
 -- The statusline component (wired in lua/plugins/lualine.lua) shows how many
 -- sessions are waiting on you, and opens the hub when clicked.
@@ -237,7 +237,7 @@ end
 -- Sending keys into a session ------------------------------------------------
 
 -- Runs inside the nvim that owns the session (locally, or over RPC). Finds the
--- terminal whose job is the claude process and writes to it. Text goes in as a
+-- terminal whose job is `pid` (see owner) and writes to it. Text goes in as a
 -- bracketed paste so newlines stay in the prompt; Enter follows separately, the
 -- way a real keypress would, after Claude has taken the paste. `raw` skips the
 -- paste, for a menu choice: a menu reads keypresses, not pasted text.
@@ -260,34 +260,54 @@ end
 return false
 ]]
 
-local function owner_socket(ppid)
+local function owner_socket(pid)
   local base = vim.fs.dirname(vim.fn.stdpath("run"))
-  return vim.fn.glob(base .. "/*/nvim." .. ppid .. ".0", false, true)[1]
+  return vim.fn.glob(base .. "/*/nvim." .. pid .. ".0", false, true)[1]
+end
+
+-- The nvim a session runs in. Claude is not always nvim's own child: it can run
+-- under bin/claude-images and `cswap run`, so look up the process tree.
+---@param pid integer the claude process
+---@return integer? job the process nvim started, for its terminal's jobpid()
+---@return string? socket the nvim's socket, nil when it is this nvim
+local function owner(pid)
+  for _ = 1, 8 do
+    local proc = vim.api.nvim_get_proc(pid)
+    local ppid = proc and proc.ppid
+    if not ppid or ppid <= 1 then
+      return
+    elseif ppid == vim.fn.getpid() then
+      return pid
+    end
+    local sock = owner_socket(ppid)
+    if sock then
+      return pid, sock
+    end
+    pid = ppid
+  end
 end
 
 --- Type into a session, wherever it runs. `enter` presses Enter afterwards,
 --- `raw` sends text as keypresses instead of a paste.
 local function send(s, text, enter, raw)
-  local proc = vim.api.nvim_get_proc(s.pid)
-  local ppid = proc and proc.ppid
-  if not ppid then
+  if not vim.api.nvim_get_proc(s.pid) then
     return vim.notify("Claude hub: session has exited", vim.log.levels.WARN)
   end
+  local job, sock = owner(s.pid)
+  if not job then
+    return vim.notify(
+      ("Claude hub: %s is not running inside an nvim, reply in its own terminal"):format(s.project),
+      vim.log.levels.WARN
+    )
+  end
   local ok, res
-  if ppid == vim.fn.getpid() then
-    ok, res = pcall(assert(loadstring(SEND)), s.pid, text, enter, raw)
+  if not sock then
+    ok, res = pcall(assert(loadstring(SEND)), job, text, enter, raw)
   else
-    local sock = owner_socket(ppid)
-    if not sock then
-      return vim.notify(
-        ("Claude hub: %s is not running inside an nvim, reply in its own terminal"):format(s.project),
-        vim.log.levels.WARN
-      )
-    end
     local ch
     ok, res = pcall(function()
       ch = vim.fn.sockconnect("pipe", sock, { rpc = true })
-      return vim.rpcrequest(ch, "nvim_exec_lua", SEND, { s.pid, text, enter, raw })
+      return vim.rpcrequest(ch, "nvim_exec_lua", SEND, { job, text, enter, raw })
     end)
     if ch then
       pcall(vim.fn.chanclose, ch) -- also when the request failed
@@ -428,14 +448,14 @@ end
 --- Jump to the session's panel. In this nvim that is a window switch; another
 --- nvim cannot be brought to the front from here, so say where it lives.
 local function open_spoke(s)
-  local proc = vim.api.nvim_get_proc(s.pid)
-  if proc and proc.ppid == vim.fn.getpid() then
+  local pid, sock = owner(s.pid)
+  if pid and not sock then
     M.close()
     for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
       for _, w in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
         local b = vim.api.nvim_win_get_buf(w)
         local job = vim.bo[b].buftype == "terminal" and vim.b[b].terminal_job_pid
-        if job == s.pid then
+        if job == pid then
           vim.api.nvim_set_current_tabpage(tab)
           vim.api.nvim_set_current_win(w)
           vim.cmd.startinsert()

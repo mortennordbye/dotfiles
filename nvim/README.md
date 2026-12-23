@@ -56,6 +56,10 @@ Claude Hub lists sessions from `~/.claude/sessions`. Its "needs you" and "your t
 also need a Claude Code hook that writes `~/.claude/attention/<session id>`; the format is
 described at the top of `lua/config/claude_hub.lua`.
 
+In Ghostty or kitty the Claude panel also shows images. Neovim up to 0.13 loses parts of big
+ones, so the panel starts Claude through `bin/claude-images` (needs `python3`), which passes
+images on as files. Neovim 0.14 does not need it and skips it.
+
 ## Things you may want to change
 
 - **Project folders:** the pickers scan `~/Documents/Code/{github,gitlab,local-git}`, set at the
