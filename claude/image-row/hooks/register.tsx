@@ -12,6 +12,7 @@ const LABEL_ROW = 1
 
 // The draft's images now, so a slow scan of an older draft does not win.
 let current = ''
+let shown: number[] = []
 
 const numbersIn = (text: string) => [
   ...new Set([...text.matchAll(/\[Image #(\d+)\]/g)].map(m => Number(m[1]))),
@@ -55,6 +56,7 @@ async function scan($: EngineInterface, text: string) {
   }
 
   current = key
+  shown = numbers
   const folder = numbers.length > 0 ? await imagesFolder($) : undefined
 
   // The tag is in the draft a moment before its file is on disk.
@@ -106,10 +108,18 @@ export const register: Register = on => {
     return result
   })
 
-  on('prompt.change', ($, e, next) => {
+  on('prompt.change', async ($, e, next) => {
+    const isPasted = numbersIn(e.text).some(n => !shown.includes(n))
     void scan($, e.text)
+    const result = await next(e)
 
-    return next(e)
+    // Claude's own preview shows while the cursor touches a tag, which would
+    // draw a new picture twice. A space moves the cursor off it.
+    if (isPasted && e.origin.kind !== 'plugin' && /\[Image #\d+\]$/.test(e.text.slice(0, e.cursor))) {
+      void $.prompt.fill({ text: ' ', mode: 'insert' })
+    }
+
+    return result
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
