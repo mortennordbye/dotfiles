@@ -46,10 +46,28 @@ return {
       -- ClaudeCodeDiffOpened event fires only after the diff has opened.
       local setup = diff._setup_blocking_diff
       diff._setup_blocking_diff = function(...)
-        require("config.layout").before_diff()
-        return setup(...)
+        local layout = require("config.layout")
+        layout.before_diff()
+        local ok, res = pcall(setup, ...)
+        if not ok then
+          layout.after_diff() -- no diff opened, so no close event comes
+          error(res, 0)
+        end
+        return res
       end
       return diff
+    end
+    -- Claude opening a file ends Claude Focus first. Without a code window the
+    -- plugin makes a split of its own, which squashes the file tree.
+    package.preload["claudecode.tools.open_file"] = function(name)
+      package.preload[name] = nil
+      local tool = dofile(vim.api.nvim_get_runtime_file("lua/claudecode/tools/open_file.lua", false)[1])
+      local handler = tool.handler
+      tool.handler = function(...)
+        require("config.layout").before_open()
+        return handler(...)
+      end
+      return tool
     end
     vim.api.nvim_create_autocmd("User", {
       group = vim.api.nvim_create_augroup("claudecode_focus_diff", { clear = true }),
@@ -71,6 +89,9 @@ return {
       callback = function()
         if vim.fn.argc() ~= 1 or vim.fn.isdirectory(vim.fn.argv(0)) == 0 then
           return
+        end
+        if vim.fn.executable("claude-mapped") == 0 and vim.fn.executable("claude") == 0 then
+          return -- Claude Code is not installed
         end
         -- after the explorer has claimed the left side
         vim.schedule(function()

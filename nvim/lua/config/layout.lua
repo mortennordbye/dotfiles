@@ -225,7 +225,8 @@ end
 -- the code. `nvim .` starts in it (lua/plugins/claudecode.lua).
 --
 --   * <leader>az or the activity bar icon turns it on and off;
---   * opening a file (explorer, a picker) turns it off: the file needs a window;
+--   * opening a file (explorer, a picker, Claude itself, a :split) turns it
+--     off: the file needs a window;
 --   * a Claude diff shows the code while it is open, and hides it again after.
 --
 -- While it is on, closing the code window does not put a new one back (see
@@ -233,6 +234,9 @@ end
 -- so the screen is not left empty.
 
 M.focus = false
+
+-- A Claude diff has the code window open; the mode stays on meanwhile.
+local diffing = false
 
 -- Claude's share of the width while the code shows; the same as
 -- split_width_percentage in lua/plugins/claudecode.lua.
@@ -331,12 +335,12 @@ end
 
 ---@param on boolean
 function M.set_focus(on)
+  if on and not claude_win() then
+    require("lazy").load({ plugins = { "claudecode.nvim" } })
+    vim.cmd("ClaudeCode")
+  end
   M.focus = on
   if on then
-    if not claude_win() then
-      require("lazy").load({ plugins = { "claudecode.nvim" } })
-      vim.cmd("ClaudeCode")
-    end
     hide_code()
     local claude = claude_win()
     if claude then
@@ -353,42 +357,59 @@ function M.set_focus(on)
 end
 
 function M.toggle_focus()
-  M.set_focus(not M.focus)
+  -- go by what is on screen too: another tab can have turned the mode off
+  local hidden = claude_win() ~= nil and #editors() == 0
+  M.set_focus(not (M.focus or hidden))
 end
 
--- A file is about to open from a picker: leave focus mode and point the
--- picker at the new code window, not at Claude (lua/plugins/explorer.lua).
----@param picker snacks.Picker
-function M.before_jump(picker)
+-- A file is about to open: leave focus mode, so it gets a code window
+-- (lua/plugins/claudecode.lua). Returns that window.
+---@return integer?
+function M.before_open()
   if not M.focus then
     return
   end
   M.focus = false
   local win = show_code()
-  if win then
-    picker.main = win
-  end
   refresh_bar()
+  return win
+end
+
+-- The same for a picker, which also has to be pointed at the new window
+-- instead of at Claude (lua/plugins/explorer.lua).
+---@param picker snacks.Picker
+function M.before_jump(picker)
+  picker.main = M.before_open() or picker.main
+end
+
+-- Code showed up next to Claude some other way (a :split, say): the mode is
+-- over, or the next toggle would seem to do nothing.
+local function sync_focus()
+  if M.focus and not diffing and claude_win() and #editors() > 0 then
+    M.focus = false
+    refresh_bar()
+  end
 end
 
 -- A Claude diff is about to open: give it a code window to open in
 -- (lua/plugins/claudecode.lua). The mode stays on.
 function M.before_diff()
   if M.focus then
+    diffing = true
     show_code()
   end
 end
 
 -- A Claude diff closed: hide the code again once no diff is left.
 function M.after_diff()
-  if not M.focus then
-    return
-  end
   local ok, diff = pcall(require, "claudecode.diff")
   if ok and next(diff._get_active_diffs() or {}) ~= nil then
     return
   end
-  hide_code()
+  if M.focus then
+    hide_code()
+  end
+  diffing = false
 end
 
 function M.set(locked)
@@ -414,6 +435,7 @@ function M.setup()
       vim.schedule(function()
         pin_all()
         dedupe()
+        sync_focus()
       end)
     end,
   })
