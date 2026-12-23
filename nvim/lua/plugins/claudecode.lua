@@ -110,7 +110,11 @@ return {
     -- (an optional local wrapper, for example one that picks the account for
     -- the current folder), start Claude through it instead. It must accept
     -- the same arguments as `claude`.
-    terminal_cmd = vim.fn.executable("claude-mapped") == 1 and "claude-mapped" or nil,
+    -- Images go through bin/claude-images: nvim loses parts of big ones
+    -- without it (see lua/config/term_images.lua).
+    terminal_cmd = require("config.term_images").wrap(
+      vim.fn.executable("claude-mapped") == 1 and "claude-mapped" or nil
+    ),
 
     -- Claude shows images only in terminals it knows, and nvim's is not one.
     -- lua/config/term_images.lua makes them work, so tell Claude to send them.

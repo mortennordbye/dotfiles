@@ -6,6 +6,7 @@ My configs, one folder per tool. Personal setup, shared as is. Take what is usef
 | --- | --- |
 | [`nvim/`](nvim/README.md) | [LazyVim](https://github.com/LazyVim/LazyVim) made to feel a bit like VSCode: activity bar, Source Control panel, side panels for AI CLIs and a built-in keybinding cheatsheet |
 | [`ghostty/`](ghostty/config) | [Ghostty](https://ghostty.org) terminal config, with colors and font icons matched to the Neovim setup |
+| [`claude/image-row/`](claude/image-row/README.md) | [Claude Code](https://claude.com/claude-code) plugin that shows pasted images as a labelled row above the prompt |
 
 ## Get started
 

@@ -1,0 +1,11 @@
+{
+  "name": "mortennordbye-dotfiles",
+  "owner": { "name": "Morten Victor Nordbye" },
+  "plugins": [
+    {
+      "name": "image-row",
+      "source": "./claude/image-row",
+      "description": "Pasted images as a labelled row on the left, above the prompt"
+    }
+  ]
+}

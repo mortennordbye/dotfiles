@@ -1,0 +1,6 @@
+{
+  "name": "image-row",
+  "version": "0.1.0",
+  "description": "Pasted images as a labelled row on the left, above the prompt",
+  "types": "./types/index.d.ts"
+}

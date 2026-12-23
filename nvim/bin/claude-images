@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Run a program in nvim's terminal and pass its images on as files.
+
+Usage: claude-images <program> [arguments]
+
+nvim up to 0.13 loses an escape sequence when a read ends right before its
+terminator (on_apc in src/nvim/terminal.c skips an empty last fragment, and
+with it the end of the sequence). A big image from Claude is hundreds of
+sequences, so now and then one goes missing and the terminal draws nothing.
+This collects an image, writes it to a private temporary file and sends one
+short sequence that names the file. It sends that twice: losing one does no
+harm. nvim 0.14 has a new terminal without the bug; then this can go.
+
+The program gets a terminal of its own, with the size of nvim's, and is a child
+of this process. Its exit code is passed on.
+"""
+
+import base64
+import binascii
+import fcntl
+import hashlib
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import struct
+import sys
+import tempfile
+import termios
+import tty
+
+START = b"\x1b_G"
+END = b"\x1b\\"
+KEEP_BYTES = 256 * 1024 * 1024  # image files kept on disk, per session
+MAX_SEQUENCE = 1024 * 1024  # longer than this is not an image chunk
+
+
+class Images:
+    """Rewrites image data in a byte stream; everything else goes through."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.buffer = b""
+        self.chunks = None  # payloads of the image being received
+        self.control = b""
+        self.files = {}  # path -> size, oldest first
+
+    def feed(self, data):
+        data = self.buffer + data
+        self.buffer = b""
+        out = []
+        while True:
+            start = data.find(START)
+            if start < 0:
+                # keep back only what can be the beginning of a START
+                keep = next((n for n in (2, 1) if data.endswith(START[:n])), 0)
+                out.append(data[: len(data) - keep])
+                self.buffer = data[len(data) - keep :]
+                break
+            out.append(data[:start])
+            end = data.find(END, start)
+            if end < 0:
+                if len(data) - start > MAX_SEQUENCE:
+                    out.append(data[start:])
+                else:
+                    self.buffer = data[start:]
+                break
+            out.append(self.sequence(data[start : end + len(END)]))
+            data = data[end + len(END) :]
+        return b"".join(out)
+
+    def flush(self):
+        """The bytes held back, for when no more follow."""
+        data, self.buffer = self.buffer, b""
+        return data
+
+    def sequence(self, seq):
+        control, _, payload = seq[len(START) : -len(END)].partition(b";")
+        keys = dict(p.split(b"=", 1) for p in control.split(b",") if b"=" in p)
+        if self.chunks is None:
+            sends_data = keys.get(b"a", b"t") in (b"t", b"T") and keys.get(b"t", b"d") == b"d"
+            if not (sends_data and payload):
+                # an image that already comes as a file is one sequence: safe to repeat
+                return seq * 2 if keys.get(b"a") == b"T" and keys.get(b"t") == b"f" else seq
+            self.chunks = []
+            self.control = b",".join(
+                p for p in control.split(b",") if p.split(b"=", 1)[0] not in (b"m", b"t")
+            )
+        self.chunks.append(payload)
+        if keys.get(b"m") == b"1":
+            return b""
+        encoded, self.chunks = b"".join(self.chunks), None
+        try:
+            path = self.save(base64.b64decode(encoded))
+        except (OSError, binascii.Error):
+            return self.resend(encoded)
+        name = base64.b64encode(os.fsencode(path))
+        return (START + self.control + b",t=f;" + name + END) * 2
+
+    def resend(self, encoded):
+        """Send the image the way it came, when it can't be saved."""
+        parts = [encoded[i : i + 4096] for i in range(0, len(encoded), 4096)]
+        out = []
+        for i, part in enumerate(parts):
+            more = b"m=1" if i < len(parts) - 1 else b"m=0"
+            head = self.control + b"," + more if i == 0 else more + b",q=2"
+            out.append(START + head + b";" + part + END)
+        return b"".join(out)
+
+    def save(self, data):
+        path = os.path.join(self.folder, hashlib.sha256(data).hexdigest()[:32])
+        if path not in self.files:
+            with open(path, "wb") as f:
+                f.write(data)
+        self.files.pop(path, None)
+        self.files[path] = len(data)
+        while len(self.files) > 1 and sum(self.files.values()) > KEEP_BYTES:
+            oldest = next(iter(self.files))
+            del self.files[oldest]
+            os.unlink(oldest)
+        return path
+
+
+def write_all(fd, data):
+    while data:
+        data = data[os.write(fd, data) :]
+
+
+def copy_size(source, target):
+    size = fcntl.ioctl(source, termios.TIOCGWINSZ, b"\0" * 8)
+    if struct.unpack("HHHH", size)[0]:
+        fcntl.ioctl(target, termios.TIOCSWINSZ, size)
+
+
+def relay(outer, inner, folder):
+    """Copy between nvim's terminal (outer) and the program's (inner)."""
+    images = Images(folder)
+    # Never block on input for the program: it may itself wait for its output
+    # to be read, and a long paste would then stop both.
+    os.set_blocking(inner, False)
+    typed = b""
+    while True:
+        ready, writable, _ = select.select(
+            [outer, inner], [inner] if typed else [], [], 0.02 if images.buffer else None
+        )
+        if inner in ready:
+            data = os.read(inner, 65536)
+            if not data:
+                return
+            write_all(outer, images.feed(data))
+        elif len(images.buffer) < len(START):
+            # a lone ESC is no image; don't hold it back for long
+            write_all(outer, images.flush())
+        if outer in ready:
+            data = os.read(outer, 65536)
+            if not data:
+                return
+            typed += data
+            writable = [inner]
+        if typed and writable:
+            try:
+                typed = typed[os.write(inner, typed) :]
+            except BlockingIOError:
+                pass
+
+
+def main():
+    command = sys.argv[1:]
+    if not command:
+        sys.exit("usage: claude-images <program> [arguments]")
+    if not (os.isatty(0) and os.isatty(1)):
+        os.execvp(command[0], command)
+
+    settings = termios.tcgetattr(0)
+    size = fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8)
+    program, inner = pty.fork()
+    if program == 0:
+        termios.tcsetattr(0, termios.TCSANOW, settings)
+        fcntl.ioctl(0, termios.TIOCSWINSZ, size)
+        try:
+            os.execvp(command[0], command)
+        except OSError as error:
+            print("claude-images: %s: %s" % (command[0], error.strerror), file=sys.stderr)
+            os._exit(127)
+
+    def stop(number, _):
+        os.kill(program, number)
+        if number == signal.SIGHUP:  # nvim is gone, there is no one to copy to
+            raise OSError
+
+    signal.signal(signal.SIGWINCH, lambda *_: copy_size(0, inner))
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+    tty.setraw(0)
+    copy_size(0, inner)
+    folder = tempfile.mkdtemp(prefix="claude-images-")
+    try:
+        relay(0, inner, folder)
+    except OSError:
+        pass  # one of the two ends is gone
+    finally:
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        shutil.rmtree(folder, ignore_errors=True)
+    os.close(inner)  # hangs up on the program, if it still runs
+    code = os.waitstatus_to_exitcode(os.waitpid(program, 0)[1])
+    sys.exit(code if code >= 0 else 128 - code)
+
+
+if __name__ == "__main__":
+    main()

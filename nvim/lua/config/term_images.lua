@@ -29,6 +29,23 @@ function M.supported()
   return vim.api.nvim_ui_send ~= nil and (vim.env.TERM_PROGRAM == "ghostty" or vim.env.KITTY_WINDOW_ID ~= nil)
 end
 
+-- Up to 0.13 nvim loses an escape sequence now and then, and a big image is
+-- hundreds of them; one lost and the picture stays blank. bin/claude-images runs
+-- the command and sends each image as one short sequence with a file name. The
+-- terminal in nvim 0.14 does not have the bug.
+---@param cmd string? the command to run, "claude" when nil
+---@return string? # the command to give claudecode.nvim
+function M.wrap(cmd)
+  local relay = vim.fn.stdpath("config") .. "/bin/claude-images"
+  if vim.fn.has("nvim-0.14") == 1 or not M.supported() or vim.fn.executable("python3") == 0 then
+    return cmd
+  end
+  if vim.fn.executable(relay) == 0 then
+    return cmd
+  end
+  return ("'%s' %s"):format(relay, cmd or "claude")
+end
+
 function M.setup()
   if not M.supported() then
     return

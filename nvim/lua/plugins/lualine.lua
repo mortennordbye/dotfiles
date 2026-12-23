@@ -102,7 +102,9 @@ return {
         -- term://{cwd}//{pid}:{cmd}
         cmd = cmd or vim.api.nvim_buf_get_name(0):match("^term://.-//%d+:(.*)$") or ""
         local prog = vim.fs.basename(vim.split(cmd, " ")[1] or "")
-        if prog == "claude" then
+        prog = prog:gsub("'", "")
+        -- claude itself, or one of the launchers around it
+        if prog:find("^claude") then
           return "Claude Code"
         elseif prog == "copilot" then
           return "Copilot CLI"
