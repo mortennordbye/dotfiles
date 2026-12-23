@@ -23,6 +23,20 @@ return {
     "iamcco/markdown-preview.nvim",
     ft = { "markdown", "markdown.mdx" },
     init = function()
+      -- Same key on a PDF opens it in the same kind of chromeless window, using
+      -- Chrome's built-in PDF viewer (the in-buffer view only shows page 1).
+      -- Not in a snacks.nvim spec: lazy.nvim runs one init per plugin, and
+      -- lua/plugins/explorer.lua needs that one.
+      vim.api.nvim_create_autocmd("BufEnter", {
+        group = vim.api.nvim_create_augroup("pdf_preview_key", { clear = true }),
+        pattern = "*.pdf",
+        callback = function(ev)
+          vim.keymap.set("n", "<leader>cp", function()
+            preview.open_pdf(vim.api.nvim_buf_get_name(ev.buf))
+          end, { buffer = ev.buf, desc = "PDF Preview (browser)" })
+        end,
+      })
+
       -- The plugin default closes the browser tab on BufHidden, so the
       -- preview dies the moment you switch buffer. VSCode keeps it open.
       vim.g.mkdp_filetypes = { "markdown", "markdown.mdx" }
@@ -121,23 +135,6 @@ return {
         group = group,
         pattern = md,
         command = "silent! checktime",
-      })
-    end,
-  },
-
-  -- Same key on a PDF opens it in the same kind of chromeless window, using
-  -- Chrome's built-in PDF viewer (the in-buffer view only shows page 1).
-  {
-    "folke/snacks.nvim",
-    init = function()
-      vim.api.nvim_create_autocmd("BufEnter", {
-        group = vim.api.nvim_create_augroup("pdf_preview_key", { clear = true }),
-        pattern = "*.pdf",
-        callback = function(ev)
-          vim.keymap.set("n", "<leader>cp", function()
-            preview.open_pdf(vim.api.nvim_buf_get_name(ev.buf))
-          end, { buffer = ev.buf, desc = "PDF Preview (browser)" })
-        end,
       })
     end,
   },
