@@ -263,7 +263,7 @@ return {
     { "statusline", "The left of the statusline always shows the current folder", note = "visible even in the explorer and terminals, which are named instead of showing a path", custom = true, kw = "statusline cwd folder directory where am i lualine bottom bar" },
     { "statusline", "Next departure home — bus icon, line, minutes", note = "(e.g. 54 3m) — minutes until you must LEAVE, walk included, not until the bus goes. Orange ≤5 min, red ≤2. Blank when already home, since there is no journey", custom = true, kw = "bus ruter next departure home transit collective travel statusline" },
     { "ruter CLI", "ruter board · ruter -w live · ruter near nearby stops · ruter where debug GPS", note = "destination set by default_destination in ~/.config/ruter/config.toml", custom = true, kw = "bus destination change home address ruter config where does it think i am gps" },
-    { "title bar", "Window title is folder file, e.g. Homelab README.md", note = "shows ~ at home; no name means no file open", custom = true, kw = "window title bar name folder file alttab which window" },
+    { "title bar", "Window title is folder file, e.g. Homelab README.md", note = "shows ~ at home; no name means no file open. In the Claude panel it shows the title of the chat", custom = true, kw = "window title bar name folder file alttab which window" },
   },
   {
     name = "AeroSpace",

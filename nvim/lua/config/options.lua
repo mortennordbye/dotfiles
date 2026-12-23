@@ -10,13 +10,27 @@
 --     the account name (first.last) and "~" is what you mean.
 --   * an unnamed buffer (dashboard, scratch) contributes nothing rather than
 --     the placeholder "[no name]".
+--   * in the Claude panel it is the chat's own title ("Homelab  ✳ Fix DNS"),
+--     not the name of the program that runs there.
 --   * no "(nvim)" suffix -- the app is already obvious from the window itself.
--- These are %{} expressions, so Neovim re-evaluates them on redraw; no autocmd.
+-- These are %{} expressions, so Neovim re-evaluates them on redraw. A new chat
+-- title does not cause one; lua/config/autocmds.lua does that.
+function _G.window_title_name()
+  local name = vim.fn.expand("%:t")
+  -- term://folder//pid:command; the folder can have "claude" in it too
+  local cmd = vim.api.nvim_buf_get_name(0):match("^term://.*//%d+:(.*)$")
+  if cmd and cmd:find("claude") then
+    local title = vim.b.term_title or ""
+    -- until Claude sets one, it is the buffer's own term:// name
+    name = (title == "" or title:find("^term://")) and "Claude" or title
+  end
+  return name == "" and "" or "  " .. name
+end
 vim.opt.title = true
 vim.opt.titlelen = 0 -- no truncation
 vim.opt.titlestring = table.concat({
   "%{getcwd() ==# $HOME ? '~' : fnamemodify(getcwd(), ':t')}",
-  "%{expand('%:t') == '' ? '' : '  ' . expand('%:t')}",
+  "%{v:lua.window_title_name()}",
 })
 
 -- Rounded borders for every floating window (hover docs, diagnostics, rename,

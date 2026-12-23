@@ -69,7 +69,9 @@ unfocused-split-opacity = 0.92
 # Start every window empty. Each window is its own Ghostty process (AeroSpace's
 # `open -na`), so `always` would also bring back some earlier window.
 window-save-state = never
-macos-titlebar-style = tabs
+# No title bar: the window content starts at the top edge. AeroSpace tiles the
+# windows and nvim does its own tabs, so the title bar and Ghostty tabs are not needed.
+macos-titlebar-style = hidden
 
 # --- Cursor ---
 cursor-style = block
