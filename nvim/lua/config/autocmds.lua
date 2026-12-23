@@ -117,6 +117,19 @@ vim.api.nvim_create_autocmd("VimResized", {
   end,
 })
 
+-- Claude gave its chat a new title: show it in the window title (options.lua).
+vim.api.nvim_create_autocmd("TermRequest", {
+  group = vim.api.nvim_create_augroup("window_title", { clear = true }),
+  callback = function(ev)
+    if ev.data.sequence:find("^\27%][02];") and ev.buf == vim.api.nvim_get_current_buf() then
+      vim.schedule(function()
+        -- setting it makes nvim work the title out again; :redrawstatus does not
+        vim.o.titlestring = vim.o.titlestring
+      end)
+    end
+  end,
+})
+
 -- Show images from terminals (Claude); see lua/config/term_images.lua.
 require("config.term_images").setup()
 
