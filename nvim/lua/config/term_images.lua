@@ -34,8 +34,9 @@ function M.setup()
     return
   end
   -- A picture comes in chunks. Collect them per terminal, so two programs
-  -- can't mix theirs.
-  local pending = {} ---@type table<integer, string[]>
+  -- can't mix theirs. `false` while the picture is one to drop: only its first
+  -- chunk says what kind it is.
+  local pending = {} ---@type table<integer, string[]|false>
 
   vim.api.nvim_create_autocmd("TermRequest", {
     group = vim.api.nvim_create_augroup("term_images", { clear = true }),
@@ -52,21 +53,22 @@ function M.setup()
         return
       end
       local chunks = pending[ev.buf]
-      if not chunks then
+      if chunks == nil then
         local placed_by_cells = keys.U == "1" or keys.a == "t" or keys.a == nil
         local own_delete = keys.a == "d" and keys.i ~= nil
-        if not (placed_by_cells or own_delete) then
-          return
-        end
-        chunks = {}
+        chunks = (placed_by_cells or own_delete) and {} or false
       end
-      chunks[#chunks + 1] = seq .. ESC .. "\\"
+      if chunks then
+        chunks[#chunks + 1] = seq .. ESC .. "\\"
+      end
       if keys.m == "1" then
         pending[ev.buf] = chunks
         return
       end
       pending[ev.buf] = nil
-      vim.api.nvim_ui_send(table.concat(chunks))
+      if chunks then
+        vim.api.nvim_ui_send(table.concat(chunks))
+      end
     end,
   })
   vim.api.nvim_create_autocmd("TermClose", {
