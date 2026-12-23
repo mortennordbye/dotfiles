@@ -28,7 +28,7 @@ local function toggle()
     cwd = LazyVim.root(),
     win = {
       position = "right",
-      width = 0.38, -- matches the Claude Code panel
+      width = 0.38,
       wo = {
         winbar = " Copilot CLI ",
         number = false,
