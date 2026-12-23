@@ -93,6 +93,11 @@ map("n", "<leader>ah", function()
   require("config.claude_hub").toggle()
 end, { desc = "Claude hub (all sessions)" })
 
+-- Claude Focus (lua/config/layout.lua): hide the code, Claude takes the width.
+map("n", "<leader>az", function()
+  require("config.layout").toggle_focus()
+end, { desc = "Claude Focus (hide / show code)" })
+
 -- Claude account switch (lua/config/claude_account.lua): start the Claude
 -- panel again as another cswap account and keep the chat. Only with cswap and
 -- the claude-mapped launcher on PATH.

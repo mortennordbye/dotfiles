@@ -25,6 +25,9 @@ return {
   "folke/snacks.nvim",
   keys = {
     { "<A-t>", toggle_terminal, desc = "Terminal (git root)", mode = { "n", "t" } },
+    -- what LEFT Option+t types on a Mac (only right Option is Alt in Ghostty);
+    -- without this, Claude takes it for its own Option+t
+    { "†", toggle_terminal, desc = "Terminal (git root)", mode = { "n", "t" } },
   },
   opts = {
     styles = {

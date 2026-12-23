@@ -66,8 +66,9 @@ window-padding-y = 8
 window-padding-balance = true
 # Fade splits that don't have focus, matching Neovim's dim_inactive.
 unfocused-split-opacity = 0.92
-# Remember window size between launches
-window-save-state = always
+# Start every window empty. Each window is its own Ghostty process (AeroSpace's
+# `open -na`), so `always` would also bring back some earlier window.
+window-save-state = never
 macos-titlebar-style = tabs
 
 # --- Cursor ---

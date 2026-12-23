@@ -117,6 +117,9 @@ vim.api.nvim_create_autocmd("VimResized", {
   end,
 })
 
+-- Show images from terminals (Claude); see lua/config/term_images.lua.
+require("config.term_images").setup()
+
 -- Keep editor, sidebars and terminal panels in their places; see lua/config/layout.lua.
 require("config.layout").setup()
 

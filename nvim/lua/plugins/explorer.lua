@@ -18,6 +18,18 @@ return {
       require("config.explorer_changes").patch_actions(Actions)
       return Actions
     end
+    -- Opening a file from any picker leaves Claude Focus first, so the file
+    -- gets a code window instead of the Claude panel; see lua/config/layout.lua.
+    package.preload["snacks.picker.actions"] = function(name)
+      package.preload[name] = nil
+      local Actions = dofile(vim.api.nvim_get_runtime_file("lua/snacks/picker/actions.lua", false)[1])
+      local jump = Actions.jump
+      Actions.jump = function(picker, ...)
+        require("config.layout").before_jump(picker)
+        return jump(picker, ...)
+      end
+      return Actions
+    end
   end,
   keys = {
     {
