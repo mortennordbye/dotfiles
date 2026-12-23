@@ -12,16 +12,10 @@ map("n", "<leader>wq", "<cmd>close<cr>", { desc = "Close this window" })
 
 -- Let Ctrl+h/j/k/l move OUT of a terminal (e.g. the Claude Code panel).
 -- Without these, terminal mode swallows the keys and you get stuck inside.
--- layout.go also crosses into Claude's Ghostty split. The way back, and Ctrl+j/k
--- between Claude and its shell, are keybinds in ghostty/config.
-for dir, name in pairs({ h = "left", j = "lower", k = "upper", l = "right" }) do
-  map({ "n", "t", "i" }, "<C-" .. dir .. ">", function()
-    if vim.fn.mode() == "i" then
-      vim.cmd("stopinsert")
-    end
-    require("config.layout").go(dir)
-  end, { desc = "Go to " .. name .. " window" })
-end
+map("t", "<C-h>", "<cmd>wincmd h<cr>", { desc = "Go to left window" })
+map("t", "<C-j>", "<cmd>wincmd j<cr>", { desc = "Go to lower window" })
+map("t", "<C-k>", "<cmd>wincmd k<cr>", { desc = "Go to upper window" })
+map("t", "<C-l>", "<cmd>wincmd l<cr>", { desc = "Go to right window" })
 
 -- Resize with Ctrl+Shift+arrows or Ctrl+Shift+h/j/k/l (Ctrl+h/j/k/l moves
 -- between windows, adding Shift resizes). LazyVim's Ctrl+arrows never arrive:
@@ -55,6 +49,10 @@ map("t", "<C-q>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 -- turned off in lua/plugins/navigation.lua so it can't shadow this; gK still
 -- shows it from normal mode.
 map("i", "<C-q>", "<Esc>", { desc = "Exit insert mode" })
+map("i", "<C-h>", "<Esc><C-w>h", { desc = "Go to left window" })
+map("i", "<C-j>", "<Esc><C-w>j", { desc = "Go to lower window" })
+map("i", "<C-k>", "<Esc><C-w>k", { desc = "Go to upper window" })
+map("i", "<C-l>", "<Esc><C-w>l", { desc = "Go to right window" })
 
 -- <C-w> is deliberately NOT mapped in terminal mode. It used to start a window
 -- command from inside a terminal, but <C-w> is also word-delete at Claude's

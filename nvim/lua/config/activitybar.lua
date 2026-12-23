@@ -222,10 +222,9 @@ M.items = {
     icon = "󰚩",
     name = "Claude Code",
     active = function()
-      return require("config.claude_split").visible()
-        or terminal_visible(function(cmd)
-          return cmd ~= nil and cmd:find("claude") ~= nil
-        end)
+      return terminal_visible(function(cmd)
+        return cmd ~= nil and cmd:find("claude") ~= nil
+      end)
     end,
     run = function()
       leave_bar()
@@ -292,10 +291,9 @@ M.items = {
     icon = "",
     name = "Terminal",
     active = function()
-      return require("config.claude_split").shell_visible()
-        or terminal_visible(function(cmd)
-          return cmd == nil
-        end)
+      return terminal_visible(function(cmd)
+        return cmd == nil
+      end)
     end,
     run = function()
       leave_bar()

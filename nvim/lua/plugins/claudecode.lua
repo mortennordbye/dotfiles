@@ -83,47 +83,45 @@ return {
       end,
     })
   end,
-  opts = function(_, opts)
-    return vim.tbl_deep_extend("force", opts, {
-      -- The plugin starts the `claude` binary directly, so shell functions and
-      -- aliases around it do not run. When a `claude-mapped` launcher is on PATH
-      -- (an optional local wrapper, for example one that picks the account for
-      -- the current folder), start Claude through it instead. It must accept
-      -- the same arguments as `claude`.
-      terminal_cmd = vim.fn.executable("claude-mapped") == 1 and "claude-mapped" or nil,
+  opts = {
+    -- The plugin starts the `claude` binary directly, so shell functions and
+    -- aliases around it do not run. When a `claude-mapped` launcher is on PATH
+    -- (an optional local wrapper, for example one that picks the account for
+    -- the current folder), start Claude through it instead. It must accept
+    -- the same arguments as `claude`.
+    terminal_cmd = vim.fn.executable("claude-mapped") == 1 and "claude-mapped" or nil,
 
-      terminal = {
-        -- In Ghostty on macOS, a Ghostty split next to nvim, so Claude can show
-        -- images; elsewhere the panel inside nvim, which the options below are for.
-        provider = require("config.claude_split").is_available() and require("config.claude_split") or "auto",
+    -- Claude shows images only in terminals it knows, and nvim's is not one.
+    -- lua/config/term_images.lua makes them work, so tell Claude to send them.
+    env = require("config.term_images").supported() and { CLAUDE_CODE_FORCE_TERMINAL_IMAGES = "1" } or {},
 
-        split_side = "right",
+    terminal = {
+      split_side = "right",
 
-        -- 0.30 is the plugin default. Most of the work is reading Claude, not
-        -- the code, so Claude gets the larger share when the code shows. In
-        -- Claude Focus (lua/config/layout.lua) it takes all the width; keep this
-        -- the same as CLAUDE_SHARE there.
-        split_width_percentage = 0.6,
+      -- 0.30 is the plugin default. Most of the work is reading Claude, not
+      -- the code, so Claude gets the larger share when the code shows. In
+      -- Claude Focus (lua/config/layout.lua) it takes all the width; keep this
+      -- the same as CLAUDE_SHARE there.
+      split_width_percentage = 0.6,
 
-        -- While a diff is open its two panes need the room, so give the
-        -- terminal less. Restored automatically when the diff closes.
-        diff_split_width_percentage = 0.4,
+      -- While a diff is open its two panes need the room, so give the
+      -- terminal less. Restored automatically when the diff closes.
+      diff_split_width_percentage = 0.4,
 
-        snacks_win_opts = {
-          wo = {
-            -- Name the pane. Without this it is an unlabelled terminal sitting
-            -- next to the editor, which is ambiguous once there is more than one
-            -- split open. With cswap, the right end shows the account and a
-            -- click on it switches account (lua/config/claude_account.lua).
-            winbar = "%!v:lua.require'config.claude_account'.winbar()",
-            number = false,
-            relativenumber = false,
-            signcolumn = "no",
-            statuscolumn = "",
-            cursorline = false,
-          },
+      snacks_win_opts = {
+        wo = {
+          -- Name the pane. Without this it is an unlabelled terminal sitting
+          -- next to the editor, which is ambiguous once there is more than one
+          -- split open. With cswap, the right end shows the account and a
+          -- click on it switches account (lua/config/claude_account.lua).
+          winbar = "%!v:lua.require'config.claude_account'.winbar()",
+          number = false,
+          relativenumber = false,
+          signcolumn = "no",
+          statuscolumn = "",
+          cursorline = false,
         },
       },
-    })
-  end,
+    },
+  },
 }

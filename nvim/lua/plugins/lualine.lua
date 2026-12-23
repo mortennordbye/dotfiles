@@ -73,38 +73,6 @@ return {
       end,
     })
 
-    -- In Claude Focus with Claude in a Ghostty split, nvim is as narrow as the
-    -- tree: keep only the mode, the folder and what is added below.
-    local function wide()
-      return vim.o.columns >= 70
-    end
-    for name, section in pairs(opts.sections) do
-      if name ~= "lualine_a" then
-        for i, c in ipairs(section) do
-          local comp = type(c) == "table" and c or { c }
-          local cond = comp.cond
-          comp.cond = function()
-            return wide() and (not cond or cond())
-          end
-          section[i] = comp
-        end
-      end
-    end
-
-    -- The account of a Claude in a Ghostty split; the panel inside nvim shows
-    -- it in its winbar. Click it to switch (lua/config/claude_account.lua).
-    table.insert(opts.sections.lualine_x, 1, {
-      function()
-        return (require("config.claude_account").label() or "") .. " ▾"
-      end,
-      cond = function()
-        return require("config.claude_split").running() and require("config.claude_account").available()
-      end,
-      on_click = function()
-        require("config.claude_account").pick()
-      end,
-    })
-
     -- Terminals (Claude, Copilot, the shell): name what is running instead of
     -- the buffer's term://…/bin/claude path, and drop the cursor position and
     -- scroll percentage, which only describe the scrollback.

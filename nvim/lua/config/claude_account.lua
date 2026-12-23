@@ -99,19 +99,8 @@ end
 
 -- The Claude panel's winbar ('winbar' runs it on each redraw).
 function M.winbar()
-  local label = M.label()
-  if not label then
-    return TITLE
-  end
-  return TITLE .. "%=%@v:lua.ClaudeAccountClick@ " .. label:gsub("%%", "%%%%") .. " ▾ %X"
-end
-
--- The account Claude runs as, nil without cswap. The statusline shows it when
--- Claude is in a Ghostty split, which has no winbar (lua/plugins/lualine.lua).
----@return string?
-function M.label()
   if not M.available() then
-    return
+    return TITLE
   end
   if not accounts and not loading then
     load()
@@ -121,7 +110,7 @@ function M.label()
     local a = folder_account()
     label = a and name(a) or "account"
   end
-  return label
+  return TITLE .. "%=%@v:lua.ClaudeAccountClick@ " .. label:gsub("%%", "%%%%") .. " ▾ %X"
 end
 
 ---@diagnostic disable-next-line: duplicate-set-field
@@ -157,16 +146,20 @@ local function descendants(pid)
   return out
 end
 
--- The chat the Claude among these processes runs, or nil when it has none to
+-- The chat the Claude in this terminal runs, or nil when it has none to
 -- resume. Claude Code keeps <config>/sessions/<pid>.json for each running
 -- process; with cswap the config folder is the account's profile.
----@param pids integer[]
+---@param buf integer
 ---@return string?
-local function session_of(pids)
+local function session_of(buf)
+  local ok, pid = pcall(vim.fn.jobpid, vim.b[buf].terminal_job_id)
+  if not ok then
+    return
+  end
   local config = vim.env.CLAUDE_CONFIG_DIR or vim.fn.expand("~/.claude")
   local dirs = { config .. "/sessions" }
   vim.list_extend(dirs, vim.fn.glob(vim.fn.expand("~") .. "/.claude-swap-backup/sessions/*/sessions", false, true))
-  for _, p in ipairs(pids) do
+  for _, p in ipairs(descendants(pid)) do
     for _, dir in ipairs(dirs) do
       local file = dir .. "/" .. p .. ".json"
       if vim.uv.fs_stat(file) then
@@ -185,26 +178,10 @@ end
 -- Stop the running Claude, if there is one, and open the panel again. The new
 -- Claude resumes the old one's chat; with no chat to resume, a new one starts.
 local function restart()
-  local split = require("config.claude_split")
-  if split.is_available() then
-    local layout = require("config.layout")
-    local focus = layout.focus
-    local id = session_of(split.pids()) -- read before the stop removes the file
-    split.close(function()
-      layout.focus = focus -- closing Claude ends Claude Focus
-      if focus then
-        layout.set_focus(true, id and "--resume " .. id)
-      else
-        vim.cmd("ClaudeCode" .. (id and " --resume " .. id or ""))
-      end
-    end)
-    return
-  end
   local layout = package.loaded["config.layout"]
   local focus = layout and layout.focus
   local buf = require("claudecode.terminal").get_active_terminal_bufnr()
-  local ok, pid = pcall(vim.fn.jobpid, buf and vim.b[buf].terminal_job_id)
-  local id = ok and session_of(descendants(pid)) -- read before the stop removes the file
+  local id = buf and session_of(buf) -- read before the stop removes the file
   if focus then
     -- Claude Focus puts a code window back when Claude closes; the panel
     -- comes straight back here, so it should not

@@ -14,35 +14,21 @@
 -- and hides that same one -- no reopening cost, and scrollback survives.
 --
 -- <C-/> is left alone; this is an addition, not a replacement.
---
--- With Claude in a Ghostty split (lua/config/claude_split.lua) nvim is often
--- only as wide as the tree, so the shell opens as a split under Claude instead.
---
--- nvim doesn't see keys pressed in those splits. For Option+t, ghostty/config
--- sends Ctrl+^ to every split of the window, whichever has the focus: nvim
--- maps it below, Claude and the shell ignore it. In Ghostty that takes the
--- place of nvim's own Ctrl+^ (alternate file; Space b b does the same).
 local function toggle_terminal()
-  local split = require("config.claude_split")
-  if split.visible() then
-    return split.toggle_shell(LazyVim.root.git())
-  end
   Snacks.terminal.toggle(nil, {
     cwd = LazyVim.root.git(),
     win = { position = "bottom", height = 0.35 },
   })
 end
 
-local keys = {
-  { "<A-t>", toggle_terminal, desc = "Terminal (git root)", mode = { "n", "t" } },
-}
-if vim.env.TERM_PROGRAM == "ghostty" then
-  keys[2] = { "<C-^>", toggle_terminal, desc = "Terminal (Option+t, from Ghostty)", mode = { "n", "t", "i", "x" } }
-end
-
 return {
   "folke/snacks.nvim",
-  keys = keys,
+  keys = {
+    { "<A-t>", toggle_terminal, desc = "Terminal (git root)", mode = { "n", "t" } },
+    -- what LEFT Option+t types on a Mac (only right Option is Alt in Ghostty);
+    -- without this, Claude takes it for its own Option+t
+    { "†", toggle_terminal, desc = "Terminal (git root)", mode = { "n", "t" } },
+  },
   opts = {
     styles = {
       terminal = {

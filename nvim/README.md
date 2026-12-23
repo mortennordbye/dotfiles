@@ -52,10 +52,6 @@ Everything here is for one feature, and the rest of the config works without it.
 | Google Chrome | Chromeless preview window on macOS; otherwise your default browser |
 | [`ruter-cli`](https://github.com/mortennordbye/ruter-cli) | Next departure in the statusline (Norwegian public transport) |
 
-In Ghostty 1.4 on macOS, Claude opens in a Ghostty split next to Neovim instead of a panel inside
-it, so it can show images. The keybinds this needs are at the end of `ghostty/config`. Everywhere
-else the panel is used. How it works is described at the top of `lua/config/claude_split.lua`.
-
 Claude Hub lists sessions from `~/.claude/sessions`. Its "needs you" and "your turn" states
 also need a Claude Code hook that writes `~/.claude/attention/<session id>`; the format is
 described at the top of `lua/config/claude_hub.lua`.

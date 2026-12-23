@@ -279,16 +279,10 @@ local function send(s, text, enter, raw)
   else
     local sock = owner_socket(ppid)
     if not sock then
-      -- not in a terminal inside nvim: a Ghostty split or window
-      return require("config.ghostty").type_into(s.pid, text, enter, raw, function(sent)
-        if sent then
-          return
-        end
-        vim.notify(
-          ("Claude hub: %s is not in nvim or Ghostty, reply in its own terminal"):format(s.project),
-          vim.log.levels.WARN
-        )
-      end)
+      return vim.notify(
+        ("Claude hub: %s is not running inside an nvim, reply in its own terminal"):format(s.project),
+        vim.log.levels.WARN
+      )
     end
     local ch
     ok, res = pcall(function()

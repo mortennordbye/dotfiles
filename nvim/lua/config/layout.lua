@@ -234,15 +234,6 @@ end
 
 M.focus = false
 
--- Claude in a Ghostty split (lua/config/claude_split.lua), nil when it is a
--- panel in this nvim. Claude is then not one of nvim's windows, so in Claude
--- Focus the code windows stay open at no width and nvim itself is made as
--- narrow as the tree.
-local function ghostty_split()
-  local s = require("config.claude_split")
-  return s.is_available() and s or nil
-end
-
 -- Claude's share of the width while the code shows; the same as
 -- split_width_percentage in lua/plugins/claudecode.lua.
 local CLAUDE_SHARE = 0.6
@@ -267,58 +258,6 @@ end
 
 local function editors()
   return vim.tbl_filter(is_editor, vim.api.nvim_tabpage_list_wins(0))
-end
-
--- In Claude Focus the code windows have no width, so none can be current:
--- stand in the tree, else in the activity bar.
-function M.leave_squeezed()
-  local s = ghostty_split()
-  if not (s and M.focus and not s.diff and is_editor(vim.api.nvim_get_current_win())) then
-    return
-  end
-  local side
-  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    local ft = vim.bo[vim.api.nvim_win_get_buf(w)].filetype
-    if ft == "snacks_picker_list" or (ft == "activitybar" and not side) then
-      side = w
-    end
-  end
-  if side then
-    vim.cmd("stopinsert")
-    vim.api.nvim_set_current_win(side)
-  end
-end
-
-local saved_widths ---@type {min: integer, width: integer}?
-
--- Let the code windows shrink to nothing, or give them back their minimum.
----@param on boolean
-local function squeeze(on)
-  if on then
-    saved_widths = saved_widths or { min = vim.o.winminwidth, width = vim.o.winwidth }
-    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-      -- the start screen can't draw itself this narrow
-      if not is_float(w) and vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "snacks_dashboard" then
-        vim.api.nvim_win_set_buf(w, pick_buf(vim.api.nvim_win_get_buf(w)))
-      end
-    end
-    M.leave_squeezed()
-    vim.o.winminwidth = 0
-    vim.o.winwidth = 1
-  elseif saved_widths then
-    vim.o.winwidth = math.max(saved_widths.width, saved_widths.min)
-    pcall(function()
-      vim.o.winminwidth = saved_widths.min
-    end)
-    saved_widths = nil
-  end
-end
-
--- Widen nvim again and return a code window.
----@return integer
-local function unsqueeze()
-  squeeze(false)
-  return editors()[1] or vim.api.nvim_open_win(pick_buf(-1), false, { split = "right", win = -1 })
 end
 
 local function refresh_bar()
@@ -391,25 +330,8 @@ local function show_code()
 end
 
 ---@param on boolean
----@param args? string arguments for a Claude that has to start
-function M.set_focus(on, args)
+function M.set_focus(on)
   M.focus = on
-  local s = ghostty_split()
-  if s then
-    if on then
-      squeeze(true)
-      if s.visible() then
-        s.focus_claude() -- sizes nvim too
-      else
-        require("lazy").load({ plugins = { "claudecode.nvim" } })
-        vim.cmd("ClaudeCodeFocus" .. (args and " " .. args or ""))
-      end
-    else
-      vim.api.nvim_set_current_win(unsqueeze())
-      s.fit()
-    end
-    return refresh_bar()
-  end
   if on then
     if not claude_win() then
       require("lazy").load({ plugins = { "claudecode.nvim" } })
@@ -434,39 +356,6 @@ function M.toggle_focus()
   M.set_focus(not M.focus)
 end
 
--- Claude's split closed: the code gets the room (lua/config/claude_split.lua).
-function M.claude_gone()
-  if M.focus then
-    M.focus = false
-    local win = unsqueeze()
-    if vim.bo.filetype == "activitybar" then
-      vim.api.nvim_set_current_win(win)
-    end
-  end
-  refresh_bar()
-end
-
--- Move to the window in a direction; from nvim's right edge, or from the tree
--- in Claude Focus, on to Claude's split (lua/config/keymaps.lua).
----@param dir "h"|"j"|"k"|"l"
-function M.go(dir)
-  local s = package.loaded["config.claude_split"]
-  if dir == "l" and s and s.running() then
-    -- the tree is a float, where winnr("l") says nothing; in Claude Focus only
-    -- the activity bar has something of nvim's to its right
-    local edge
-    if M.focus and not s.diff then
-      edge = vim.bo.filetype ~= "activitybar" or #Snacks.picker.get({ source = "explorer" }) == 0
-    else
-      edge = not is_float(0) and vim.fn.winnr("l") == vim.fn.winnr()
-    end
-    if edge then
-      return s.focus_claude()
-    end
-  end
-  vim.cmd("wincmd " .. dir)
-end
-
 -- A file is about to open from a picker: leave focus mode and point the
 -- picker at the new code window, not at Claude (lua/plugins/explorer.lua).
 ---@param picker snacks.Picker
@@ -475,14 +364,7 @@ function M.before_jump(picker)
     return
   end
   M.focus = false
-  local s = ghostty_split()
-  local win
-  if s then
-    win = unsqueeze()
-    s.fit()
-  else
-    win = show_code()
-  end
+  local win = show_code()
   if win then
     picker.main = win
   end
@@ -492,13 +374,6 @@ end
 -- A Claude diff is about to open: give it a code window to open in
 -- (lua/plugins/claudecode.lua). The mode stays on.
 function M.before_diff()
-  local s = ghostty_split()
-  if s then
-    s.diff = true
-    unsqueeze()
-    s.fit(s.focus_nvim)
-    return
-  end
   if M.focus then
     show_code()
   end
@@ -506,20 +381,12 @@ end
 
 -- A Claude diff closed: hide the code again once no diff is left.
 function M.after_diff()
-  local s = ghostty_split()
-  if not (M.focus or s) then
+  if not M.focus then
     return
   end
   local ok, diff = pcall(require, "claudecode.diff")
   if ok and next(diff._get_active_diffs() or {}) ~= nil then
     return
-  end
-  if s then
-    s.diff = false
-    if M.focus then
-      squeeze(true)
-    end
-    return s.focus_claude()
   end
   hide_code()
 end
@@ -595,7 +462,7 @@ function M.setup()
         end)
         return
       end
-      if (M.focus and not ghostty_split()) or not (M.locked and closing and is_editor(closing)) then
+      if M.focus or not (M.locked and closing and is_editor(closing)) then
         return
       end
       local tab = vim.api.nvim_win_get_tabpage(closing)

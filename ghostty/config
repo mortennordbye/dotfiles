@@ -66,9 +66,8 @@ window-padding-y = 8
 window-padding-balance = true
 # Fade splits that don't have focus, matching Neovim's dim_inactive.
 unfocused-split-opacity = 0.92
-# Start every window empty. Neovim opens Claude and a shell as splits, and each
-# window is its own Ghostty process (AeroSpace's `open -na`), so `always` would
-# bring back the splits of some earlier window, as empty shells.
+# Start every window empty. Each window is its own Ghostty process (AeroSpace's
+# `open -na`), so `always` would also bring back some earlier window.
 window-save-state = never
 macos-titlebar-style = tabs
 
@@ -99,17 +98,3 @@ mouse-hide-while-typing = true
 # Quit an instance once its last window is closed. Combined with AeroSpace's
 # `open -na` launch, this stops empty "ghost" Ghostty instances from piling up.
 quit-after-last-window-closed = true
-
-# --- Splits next to Neovim ---
-# Neovim opens Claude Code and a shell as splits on its right
-# (nvim/lua/config/claude_split.lua). It doesn't see keys pressed in them.
-#
-# `performable:` takes the key only when there is a split that way, so in
-# Neovim, which fills the left side, all of these still reach Neovim. No
-# ctrl+l: there Neovim decides between its own next window and Claude.
-keybind = performable:ctrl+h=goto_split:left
-keybind = performable:ctrl+j=goto_split:down
-keybind = performable:ctrl+k=goto_split:up
-# Option+t, the shell under Claude: send Ctrl+^ to every split, so Neovim gets
-# it wherever the focus is (nvim/lua/plugins/terminal.lua).
-keybind = all:alt+t=text:\x1e
